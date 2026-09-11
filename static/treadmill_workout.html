@@ -32,29 +32,19 @@
     .val { font-size:24px; letter-spacing:-0.5px; white-space:nowrap; }
     .unit { font-size:10px; color:var(--dim); margin-left:3px; }
 
-    /* HR ring reuses .ring-kph/.ring-unit sizing exactly (same clamp rules
-       below) — only the colour differs, via this modifier class. */
-    .hr-color { color: var(--red); }
-
-    /* ANT+ diagnostics strip — mirrors .mode-bar's proportions/pattern so
-       it reads as part of the same status-bar family, not a bolted-on
-       debug widget. DIAG — remove this block (and its HTML/JS) once the
-       TX/RX timing question is resolved and ant_bridge.py's own DIAG
-       block is stripped. */
-    .hr-diag-bar { padding:6px 24px; background:var(--bg2); border-bottom:1px solid var(--border); display:flex; align-items:center; gap:10px; font-size:9px; letter-spacing:1.5px; color:var(--dim); }
-    .hr-diag-dot { width:7px; height:7px; border-radius:50%; background:var(--dim); flex-shrink:0; transition:background 0.3s,box-shadow 0.3s; }
+    .workout-select-wrap { width:100%; margin-top:4px; }
+    .workout-select {
+      width:100%; background:var(--bg2); color:#fff; border:1px solid var(--border);
+      border-radius:4px; padding:12px 14px; font-family:var(--font); font-size:13px;
+      letter-spacing:1px; appearance:none; -webkit-appearance:none;
+      background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M0 0l5 6 5-6z' fill='%23555'/></svg>");
+      background-repeat:no-repeat; background-position:right 14px center;
+    }
+    .workout-select:focus { outline:none; border-color:var(--orange); }
+    .workout-select option { background:var(--bg2); color:#fff; }
 
     .section { padding:20px 24px; border-bottom:1px solid var(--border); }
     .section-title { font-size:9px; letter-spacing:3px; color:var(--dim); margin-bottom:14px; }
-
-    .workout-list { display:flex; flex-direction:column; gap:8px; }
-    .workout-card { background:var(--bg2); border:1px solid var(--border); border-radius:4px; padding:14px 16px; cursor:pointer; transition:border-color 0.2s; display:flex; justify-content:space-between; align-items:center; }
-    .workout-card:hover { border-color:var(--dim); }
-    .workout-card.selected { border-color:var(--orange); }
-    .wname { font-size:13px; letter-spacing:1px; }
-    .wdesc { font-size:10px; color:var(--dim); margin-top:3px; }
-    .wmeta { font-size:10px; color:var(--dim); text-align:right; flex-shrink:0; }
-    .saved-tag { font-size:9px; color:var(--blue); letter-spacing:1px; margin-top:2px; }
 
     .overview-steps { display:flex; flex-direction:column; gap:6px; margin-bottom:4px; }
     .overview-step { display:flex; align-items:center; gap:12px; padding:10px 12px; background:var(--bg2); border-radius:4px; border-left:3px solid var(--border); font-size:11px; }
@@ -141,17 +131,11 @@
       .unit { font-size:clamp(10px, 1.3vw, 18px); }
       .clock-block .val { font-size:clamp(36px, 5.1vw, 72px); }
 
-      .hr-diag-bar { padding:10px 44px; font-size:15px; letter-spacing:2px; gap:14px; }
-      .hr-diag-dot { width:14px; height:14px; }
+      .workout-select-wrap { margin-top:8px; }
+      .workout-select { padding:18px 20px; font-size:20px; letter-spacing:2px; background-position:right 20px center; }
 
       .section { padding:32px 44px; }
       .section-title { font-size:17px; letter-spacing:4px; margin-bottom:20px; }
-
-      .workout-card { padding:22px 24px; }
-      .wname { font-size:24px; }
-      .wdesc { font-size:18px; margin-top:6px; }
-      .wmeta { font-size:18px; }
-      .saved-tag { font-size:15px; }
 
       .overview-step { padding:16px 18px; font-size:19px; gap:18px; }
       .overview-step.repeat-header { font-size:16px; }
@@ -227,26 +211,12 @@
         <div><div class="lbl">TIME</div><div class="val" id="dispTime">0:00</div></div>
         <div><div class="lbl">INCLINE</div><div class="val" id="dispIncline">0.0<span class="unit">%</span></div></div>
       </div>
-    </div>
-    <div class="ring-wrap">
-      <svg width="100%" height="100%" viewBox="0 0 110 110">
-        <circle cx="55" cy="55" r="42" fill="none" stroke="#1a1a1a" stroke-width="8"/>
-        <circle cx="55" cy="55" r="42" fill="none" stroke="var(--red)" stroke-width="8"
-          stroke-linecap="round" id="hrRing" stroke-dasharray="0 263.9"
-          style="transition:stroke-dasharray 0.5s ease;filter:drop-shadow(0 0 5px var(--red))"/>
-      </svg>
-      <div class="ring-center">
-        <div class="ring-kph hr-color" id="dispBpm">--</div>
-        <div class="ring-unit">BPM</div>
+      <div class="workout-select-wrap">
+        <select class="workout-select" id="workoutSelect" onchange="onWorkoutSelectChange()">
+          <option value="">SELECT WORKOUT</option>
+        </select>
       </div>
     </div>
-  </div>
-
-  <!-- DIAG — ANT+ TX/RX diagnostics strip. Strip alongside ant_bridge.py's
-       DIAG block once the timing question is resolved. -->
-  <div class="hr-diag-bar">
-    <span class="hr-diag-dot" id="hrDiagDot"></span>
-    <span id="hrDiagText">ANT+ — waiting for data…</span>
   </div>
 
   <!-- NOT CONNECTED -->
@@ -256,10 +226,6 @@
 
   <!-- SELECTOR -->
   <div id="selectorSection" style="display:none">
-    <div class="section">
-      <div class="section-title">SELECT WORKOUT</div>
-      <div class="workout-list" id="workoutList"></div>
-    </div>
     <div class="section" id="overviewSection" style="display:none">
       <div class="section-title">WORKOUT STEPS</div>
       <div class="overview-steps" id="overviewSteps"></div>
@@ -397,8 +363,6 @@
   const MODES = { 1:'IDLE', 2:'RUNNING', 3:'PAUSED', 4:'SUMMARY' };
   const MODE_COLORS = { 1:'#ffffff', 2:'#ff8800', 3:'#ffaa00', 4:'#0088ff' };
   const CIRC = 2 * Math.PI * 42;
-  const MAX_BPM = 200;   // ring fills at this bpm — no per-user max HR stored
-                          // anywhere yet, this is just a sane visual scale
 
   let bleState        = 'disconnected';
   let treadmill       = { mode:1, currentKph:0, currentIncline:0, currentDistance:0, currentTime:0, pulse:0, hrDebug:null };
@@ -603,37 +567,10 @@
     document.getElementById('speedRing').setAttribute('stroke-dasharray', `${pct*CIRC} ${CIRC}`);
     document.getElementById('dispKph').textContent = s.currentKph.toFixed(1);
 
-    const bpm = s.pulse || 0;
-    const bpmPct = Math.min(bpm/MAX_BPM, 1);
-    document.getElementById('hrRing').setAttribute('stroke-dasharray', `${bpmPct*CIRC} ${CIRC}`);
-    document.getElementById('dispBpm').textContent = bpm > 0 ? bpm : '--';
-    renderHrDiag(s.hrDebug);
-
     document.getElementById('dispPace').innerHTML  = formatPace(s.currentKph) + '<span class="unit">/km</span>';
     document.getElementById('dispDist').innerHTML    = (s.currentDistance/1000).toFixed(3) + '<span class="unit">km</span>';
     document.getElementById('dispTime').textContent  = formatTime(s.currentTime);
     document.getElementById('dispIncline').innerHTML = s.currentIncline.toFixed(1) + '<span class="unit">%</span>';
-  }
-
-  // DIAG — renders the ANT+ TX/RX diagnostics strip from status.hrDebug
-  // (see get_hr_debug() in ant_bridge.py). Strip alongside that DIAG
-  // block once the timing question is resolved.
-  function renderHrDiag(hr) {
-    const dot  = document.getElementById('hrDiagDot');
-    const text = document.getElementById('hrDiagText');
-    if (!hr) { dot.style.background = 'var(--dim)'; dot.style.boxShadow = 'none'; text.textContent = 'ANT+ — no data'; return; }
-
-    const age = hr.ageSeconds;
-    const isFresh = age !== null && age !== undefined && age < 3;
-    dot.style.background = !hr.found ? 'var(--dim)' : (isFresh ? 'var(--green)' : 'var(--red)');
-    dot.style.boxShadow  = isFresh ? '0 0 6px var(--green)' : 'none';
-
-    const parts = [];
-    parts.push(!hr.found ? 'HR NOT FOUND' : (isFresh ? 'HR OK' : `HR STALE ${age.toFixed(1)}s`));
-    if (hr.lastHrGapMs   != null) parts.push(`gap ${Math.round(hr.lastHrGapMs)}ms`);
-    if (hr.maxHrGapMs    != null) parts.push(`max ${Math.round(hr.maxHrGapMs)}ms`);
-    if (hr.sdmTxEnabled  != null) parts.push(`TX ${hr.sdmTxEnabled ? 'ON' : 'OFF'}`);
-    text.textContent = parts.join(' · ');
   }
 
   // ── RENDER ACTIVE STEP ────────────────────────────────────
@@ -685,33 +622,34 @@
     const builtinFiltered = BUILTIN.filter(b => !saved.find(s => s.id === b.id));
     allWorkouts = [...builtinFiltered, ...saved];
 
-    const list = document.getElementById('workoutList');
-    list.innerHTML = '';
+    const select = document.getElementById('workoutSelect');
+    select.innerHTML = '<option value="">SELECT WORKOUT</option>';
     allWorkouts.forEach(w => {
       const flat = flattenSteps(w.steps);
       const totalSecs = flat.reduce((a,s) =>
         a + (s.trigger==='time' ? s.duration : s.distance/(paceToKph(s.pace)/3.6)), 0);
       const isSaved = !!saved.find(s => s.id === w.id);
 
-      const card = document.createElement('div');
-      card.className = 'workout-card';
-      card.dataset.id = w.id;
-      card.innerHTML = `
-        <div>
-          <div class="wname">${w.name}</div>
-          <div class="wdesc">${w.description || ''}</div>
-          ${isSaved ? '<div class="saved-tag">SAVED</div>' : ''}
-        </div>
-        <div class="wmeta">~${Math.round(totalSecs/60)} min<br>${flat.length} steps</div>`;
-      card.onclick = () => selectWorkout(w.id);
-      list.appendChild(card);
+      const opt = document.createElement('option');
+      opt.value = w.id;
+      opt.textContent = `${w.name} — ~${Math.round(totalSecs/60)} min${isSaved ? ' (saved)' : ''}`;
+      select.appendChild(opt);
     });
+  }
+
+  function onWorkoutSelectChange() {
+    const id = document.getElementById('workoutSelect').value;
+    if (!id) {
+      selectedWorkout = null;
+      document.getElementById('btnLoad').disabled = true;
+      document.getElementById('overviewSection').style.display = 'none';
+      return;
+    }
+    selectWorkout(id);
   }
 
   function selectWorkout(id) {
     selectedWorkout = allWorkouts.find(w => w.id === id);
-    document.querySelectorAll('.workout-card').forEach(c =>
-      c.classList.toggle('selected', c.dataset.id === id));
     document.getElementById('btnLoad').disabled = false;
     showOverview(selectedWorkout);
   }
