@@ -273,8 +273,8 @@
 <!-- SAVE / LOAD -->
 <div class="section">
   <div class="btn-row">
-    <button class="btn-secondary" onclick="saveDraft()">SAVE DRAFT</button>
     <button class="btn-primary" onclick="saveToPi()">SAVE TO PI</button>
+    <button class="btn-secondary" onclick="saveAsNew()">SAVE AS NEW</button>
   </div>
   <div style="margin-top:10px">
     <button class="btn-secondary" style="width:100%;margin-top:0" onclick="newWorkout()">NEW WORKOUT</button>
@@ -730,13 +730,24 @@
   // The Pi (workouts.json) is the source of truth. localStorage is only a
   // cache for when the Pi is unreachable, plus a holding area for workouts
   // saved offline (flagged _unsynced) until they can be pushed up.
-  async function saveToPi() {
+  // Save a copy under a fresh id, leaving the original untouched.
+  // The editor then carries on editing the new copy.
+  async function saveAsNew() {
+    const name = document.getElementById('workoutName').value.trim();
+    if (getSavedWorkouts().some(w => w.name === name)) {
+      toast('Change the name first', 'error'); return;
+    }
+    return saveToPi(true);
+  }
+
+  async function saveToPi(asNew) {
     workout.name        = document.getElementById('workoutName').value.trim();
     workout.description = document.getElementById('workoutDesc').value.trim();
     if (!workout.name)        { toast('Add a workout name first', 'error'); return; }
     if (!workout.steps.length){ toast('Add at least one step', 'error'); return; }
 
-    workout.id = workout.id || uid();
+    workout.id = (asNew === true) ? uid() : (workout.id || uid());
+    saveDraftSilent();
     delete workout._unsynced;
 
     const ok = await postWorkout(workout);
