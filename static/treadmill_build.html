@@ -727,6 +727,9 @@
   }
 
   // ── SAVE TO PI ───────────────────────────────────────────
+  // The Pi (workouts.json) is the source of truth. localStorage is only a
+  // cache for when the Pi is unreachable, plus a holding area for workouts
+  // saved offline (flagged _unsynced) until they can be pushed up.
   async function saveToPi() {
     workout.name        = document.getElementById('workoutName').value.trim();
     workout.description = document.getElementById('workoutDesc').value.trim();
@@ -734,37 +737,70 @@
     if (!workout.steps.length){ toast('Add at least one step', 'error'); return; }
 
     workout.id = workout.id || uid();
+    delete workout._unsynced;
 
-    // Save locally first
+    const ok = await postWorkout(workout);
     const saved = getSavedWorkouts();
-    const existing = saved.findIndex(w => w.id === workout.id);
-    if (existing >= 0) saved[existing] = workout;
-    else saved.push(workout);
-    localStorage.setItem('treadmill_workouts', JSON.stringify(saved));
+    const copy  = JSON.parse(JSON.stringify(workout));
+    if (!ok) copy._unsynced = true;
+    const existing = saved.findIndex(w => w.id === copy.id);
+    if (existing >= 0) saved[existing] = copy; else saved.push(copy);
+    setSavedWorkouts(saved);
 
-    // Try Pi server
+    toast(ok ? 'Saved to Pi' : 'Saved locally (Pi unreachable)', 'ok');
+    refreshSavedList();
+  }
+
+  async function postWorkout(w) {
+    const body = JSON.parse(JSON.stringify(w));
+    delete body._unsynced;
     try {
       const res = await fetch('/api/workouts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(workout)
+        body: JSON.stringify(body)
       });
-      if (res.ok) {
-        toast('Saved to Pi', 'ok');
-      } else {
-        toast('Saved locally (Pi unreachable)', 'ok');
-      }
-    } catch(e) {
-      toast('Saved locally (Pi unreachable)', 'ok');
-    }
-
-    renderSavedList();
+      return res.ok;
+    } catch(e) { return false; }
   }
 
   // ── SAVED WORKOUTS ───────────────────────────────────────
   function getSavedWorkouts() {
     try { return JSON.parse(localStorage.getItem('treadmill_workouts') || '[]'); }
     catch(e) { return []; }
+  }
+  function setSavedWorkouts(list) {
+    localStorage.setItem('treadmill_workouts', JSON.stringify(list));
+  }
+
+  // Pull the list from the Pi, push up anything saved offline, then render.
+  async function refreshSavedList() {
+    let server = null;
+    try {
+      const res = await fetch('/api/workouts', { cache: 'no-store' });
+      if (res.ok) server = await res.json();
+    } catch(e) {}
+
+    if (Array.isArray(server)) {
+      const pending = getSavedWorkouts().filter(w => w._unsynced);
+      for (const w of pending) {
+        if (await postWorkout(w)) {
+          const clean = JSON.parse(JSON.stringify(w));
+          delete clean._unsynced;
+          const i = server.findIndex(x => x.id === clean.id);
+          if (i >= 0) server[i] = clean; else server.push(clean);
+        } else {
+          if (!server.some(x => x.id === w.id)) server.push(w);
+        }
+      }
+      setSavedWorkouts(server);
+    }
+    renderSavedList();
+  }
+
+  function esc(t) {
+    return String(t ?? '').replace(/[&<>"']/g, c =>
+      ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
 
   function renderSavedList() {
@@ -785,14 +821,16 @@
       item.className = 'saved-item';
       item.innerHTML = `
         <div style="flex:1">
-          <div class="sname">${w.name}</div>
-          <div class="sdesc">${w.description || ''} · ~${Math.round(totalSecs/60)} min</div>
+          <div class="sname">${esc(w.name)}${w._unsynced ? ' <span style="color:var(--dim)">(not on Pi yet)</span>' : ''}</div>
+          <div class="sdesc">${esc(w.description)} · ~${Math.round(totalSecs/60)} min</div>
         </div>
         <div class="sactions">
-          <button onclick="loadSaved('${w.id}')">EDIT</button>
-          <button class="del" onclick="deleteSaved('${w.id}')">✕</button>
+          <button class="edit">EDIT</button>
+          <button class="del">✕</button>
         </div>
       `;
+      item.querySelector('.edit').onclick = () => loadSaved(w.id);
+      item.querySelector('.del').onclick  = () => deleteSaved(w.id);
       list.appendChild(item);
     });
   }
@@ -802,22 +840,26 @@
     const w = saved.find(x => x.id === id);
     if (!w) return;
     workout = JSON.parse(JSON.stringify(w));
+    delete workout._unsynced;
     document.getElementById('workoutName').value = workout.name || '';
     document.getElementById('workoutDesc').value = workout.description || '';
     renderSteps();
+    saveDraftSilent();
     window.scrollTo(0, 0);
     toast('Workout loaded for editing', 'ok');
   }
 
-  function deleteSaved(id) {
-    let saved = getSavedWorkouts();
-    saved = saved.filter(w => w.id !== id);
-    localStorage.setItem('treadmill_workouts', JSON.stringify(saved));
-
-    // Also try to delete from Pi
-    fetch(`/api/workouts/${id}`, { method:'DELETE' }).catch(() => {});
-    renderSavedList();
+  async function deleteSaved(id) {
+    try {
+      const res = await fetch(`/api/workouts/${encodeURIComponent(id)}`, { method:'DELETE' });
+      if (!res.ok) throw new Error();
+    } catch(e) {
+      toast('Pi unreachable — not deleted', 'error');
+      return;
+    }
+    setSavedWorkouts(getSavedWorkouts().filter(w => w.id !== id));
     toast('Workout deleted', 'ok');
+    refreshSavedList();
   }
 
   // ── TOAST ────────────────────────────────────────────────
@@ -832,7 +874,8 @@
 
   // ── INIT ─────────────────────────────────────────────────
   loadDraft();
-  renderSavedList();
+  renderSavedList();     // instant, from cache
+  refreshSavedList();    // then the Pi's real list
 </script>
 </body>
 </html>
