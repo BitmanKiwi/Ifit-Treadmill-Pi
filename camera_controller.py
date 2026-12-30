@@ -104,6 +104,22 @@ class CameraController:
         self.task = None
         self.uncertain = False
         self.generation = 0
+        self.manual_request = None
+        self.clip_kind = None
+
+    def request_manual_clip(self):
+        if not self.task or self.task.done():
+            raise RuntimeError("Camera worker unavailable")
+        if self.uncertain:
+            raise RuntimeError("Verify the camera manually before re-enabling camera control")
+        if self.manual_request is not None or self.clip_kind is not None:
+            raise RuntimeError("A camera clip is already pending or active")
+        self.manual_request = self.settings["clip_duration_s"]
+        self.error = None
+
+    def cancel_manual_clip(self):
+        # Never stop a scheduled workout clip or a recording started externally.
+        self.manual_request = None
 
     def load(self):
         if self.path.exists():
@@ -132,6 +148,8 @@ class CameraController:
         return {"state": self.state, "connected": bool(self.link and self.link.connected),
                 "enabled": self.settings["enabled"], "error": self.error,
                 "last_file": self.last_file, "recording_uncertain": self.uncertain,
+                "manual_pending": self.manual_request is not None,
+                "clip_kind": self.clip_kind,
                 "next_clip_s": (max(0, round(self.next_clip-time.monotonic()))
                                 if self.next_clip is not None else None)}
 
@@ -154,31 +172,41 @@ class CameraController:
             self.link = None
         self.next_clip = None
 
-    async def _clip(self, duration):
+    async def _clip(self, duration, *, manual=False):
         link = self.link
         generation = self.generation
+        def wanted():
+            if manual:
+                return self.manual_request is not None
+            return (self.settings["enabled"] and self.generation == generation
+                    and self.session()[2])
+        self.clip_kind = "manual" if manual else "automatic"
         try:
-            if not self.session()[2] or not self.settings["enabled"]:
+            if not wanted():
                 return None
             self.report("starting")
             await asyncio.wait_for(link.start(), 15)
             started = time.monotonic()
             self.report("recording")
-            while (time.monotonic() < started + duration and self.settings["enabled"]
-                   and self.generation == generation and self.session()[2] and link.connected):
+            while time.monotonic() < started + duration and wanted() and link.connected:
                 await asyncio.sleep(0.15)
             return started
         finally:
-            if link.owns_recording:
-                self.report("saving")
-                try:
-                    if not link.connected:
-                        raise RuntimeError("Camera link lost during recording")
-                    self.last_file = await asyncio.wait_for(link.stop(), 12)
-                except Exception as exc:
-                    self.uncertain = True
-                    self.error = f"Check camera recording manually: {exc}"
-                    raise
+            try:
+                if link.owns_recording:
+                    self.report("saving")
+                    try:
+                        if not link.connected:
+                            raise RuntimeError("Camera link lost during recording")
+                        self.last_file = await asyncio.wait_for(link.stop(), 12)
+                    except Exception as exc:
+                        self.uncertain = True
+                        self.error = f"Check camera recording manually: {exc}"
+                        raise
+            finally:
+                if manual:
+                    self.manual_request = None
+                self.clip_kind = None
 
     async def _run(self):
         previous_connected = previous_active = False
@@ -209,14 +237,15 @@ class CameraController:
                     warm_until = 0
                     last_start = None
                 previous_connected, previous_active = connected, active
-                desired = enabled and connected and not self.uncertain and (active or now < warm_until)
+                auto_desired = enabled and connected and (active or now < warm_until)
+                desired = not self.uncertain and (auto_desired or self.manual_request is not None)
                 if not desired:
                     if pending:
                         pending.cancel()
                         await asyncio.gather(pending, return_exceptions=True)
                         pending = None
                     await self._disconnect()
-                    self.report("error" if self.uncertain else ("idle" if enabled else "disabled"))
+                    self.report("error" if self.error or self.uncertain else ("idle" if enabled else "disabled"))
                 elif pending:
                     if pending.done():
                         try:
@@ -225,6 +254,7 @@ class CameraController:
                             self.report("ready")
                         except Exception as exc:
                             self.error = str(exc) or "Camera connection timed out"
+                            self.manual_request = None
                             self.report("error")
                             retry_at = now + 15
                             await self._disconnect()
@@ -238,11 +268,15 @@ class CameraController:
                 else:
                     self.report("ready")
                     interval = self.settings["interval_s"]
-                    self.next_clip = ((last_start + interval) if last_start is not None else now) if running else None
-                    if running and (last_start is None or now >= last_start + interval):
+                    self.next_clip = ((last_start + interval) if last_start is not None else now) if enabled and running else None
+                    manual = self.manual_request is not None
+                    if manual or (enabled and running and (last_start is None or now >= last_start + interval)):
                         self.next_clip = None
                         try:
-                            last_start = await self._clip(self.settings["clip_duration_s"]) or now
+                            duration = self.manual_request if manual else self.settings["clip_duration_s"]
+                            started = await self._clip(duration, manual=manual)
+                            if not manual or (enabled and running):
+                                last_start = started or now
                             self.error = None
                         except Exception as exc:
                             self.error = self.error if self.uncertain else (str(exc) or "Camera clip timed out")

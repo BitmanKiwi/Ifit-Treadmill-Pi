@@ -30,4 +30,17 @@ def camera_router(camera, static_dir):
                 raise HTTPException(500, "Could not save camera settings") from exc
         return camera.settings
 
+    @router.post("/api/camera/manual-clip")
+    async def manual_clip():
+        try:
+            camera.request_manual_clip()
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return camera.status()
+
+    @router.post("/api/camera/manual-stop")
+    async def manual_stop():
+        camera.cancel_manual_clip()
+        return camera.status()
+
     return router

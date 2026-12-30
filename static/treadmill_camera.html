@@ -20,6 +20,11 @@
     input[type=checkbox] { accent-color:var(--orange); width:56px; height:32px; cursor:pointer; }
     button { background:var(--orange); color:#000; font:inherit; font-size:18px; padding:16px; width:100%; border:0; border-radius:4px; cursor:pointer; margin-top:20px; }
     button:disabled { opacity:.5; cursor:not-allowed; }
+    .manual-actions { display:flex; gap:12px; }
+    .manual-actions button { flex:1; }
+    #manual-stop { background:#361313; color:#ff7777; border:1px solid #ff3333; }
+    #manual-message { min-height:24px; margin-top:12px; color:#aaa; font-size:14px; }
+    h2 { margin:0 0 12px; font-size:20px; font-weight:500; }
     #message { min-height:24px; margin-top:12px; font-size:14px; }
     #camera-detail,#camera-last-file { overflow-wrap:anywhere; color:#aaa; font-size:14px; line-height:1.5; }
     @media(min-width:700px) { main { padding:40px; } h1 {font-size:32px;} label {font-size:22px;} small {font-size:15px;} }
@@ -54,6 +59,13 @@
       </form>
     </section>
     <section class="camera-card">
+      <h2>Manual camera control</h2>
+      <small>Record a single clip using the saved duration, even with automatic control off or the treadmill disconnected.</small>
+      <div class="manual-actions">
+        <button type="button" id="manual-clip" disabled>Record clip</button>
+        <button type="button" id="manual-stop" disabled>Stop / cancel</button>
+      </div>
+      <div id="manual-message" role="status"></div>
       <span class="camera-status" data-camera-status role="status">CAM: ...</span>
       <p id="camera-detail">Checking connection...</p>
       <small>Last saved clip</small>
