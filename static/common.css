@@ -37,3 +37,13 @@
   .nav a { font-size:30px; letter-spacing:2px; }
   .ble-btn { font-size:22px; padding:16px 30px; }
 }
+/* Camera status sits beside the existing mode label, not in the motor controls. */
+.camera-status { display:inline-flex; align-items:center; gap:8px; font-size:11px; letter-spacing:1px; color:var(--dimmer); white-space:nowrap; }
+.camera-status::before { content:""; width:9px; height:9px; border-radius:50%; background:currentColor; flex:none; }
+.camera-status[data-state="ready"] { color:var(--green); }
+.camera-status[data-state="recording"] { color:var(--red); }
+.camera-status[data-state="connecting"], .camera-status[data-state="waking"], .camera-status[data-state="starting"], .camera-status[data-state="saving"] { color:var(--amber); }
+.camera-status[data-state="error"], .camera-status[data-state="offline"] { color:var(--red); }
+.mode-bar .camera-status { margin-left:auto; }
+@media(min-width:700px) { .camera-status { font-size:19px; } .camera-status::before { width:14px; height:14px; } .nav { gap:24px; } .nav a { font-size:clamp(16px,2.1vw,28px); } }
+@media(max-width:699px) { .header { flex-wrap:wrap; gap:12px; } .nav { gap:10px; flex-wrap:wrap; } .nav a { letter-spacing:1px; } }

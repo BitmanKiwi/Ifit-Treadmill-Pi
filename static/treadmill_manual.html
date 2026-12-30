@@ -115,6 +115,7 @@
       .error-bar { padding:14px 44px; font-size:17px; }
     }
   </style>
+  <script defer src="/static/camera_status.js"></script>
 </head>
 <body>
 
@@ -124,6 +125,7 @@
       <a href="/" class="active">MANUAL</a>
       <a href="/workout">WORKOUT</a>
       <a href="/build">BUILD</a>
+      <a href="/camera">CAMERA</a>
     </nav>
     <button class="ble-btn disconnected" id="bleBtn" onclick="toggleConnect()">CONNECT</button>
   </div>
@@ -133,6 +135,7 @@
   <div class="mode-bar">
     <div class="mode-indicator" id="modeIndicator"></div>
     <span class="mode-label" id="modeLabel">IDLE</span>
+    <span class="camera-status" data-camera-status role="status">CAM: ...</span>
   </div>
 
   <div class="live-stats">

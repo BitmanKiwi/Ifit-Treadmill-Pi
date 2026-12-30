@@ -15,3 +15,8 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Local camera authorisation and preferences
+insta360_client_id.txt
+camera_settings.json
+camera_settings.tmp

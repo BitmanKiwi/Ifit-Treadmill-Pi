@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Treadmill - Camera</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+  <link href="/static/common.css" rel="stylesheet">
+  <style>
+    * { box-sizing:border-box; }
+    body { margin:0 auto; max-width:1280px; min-height:100vh; background:var(--bg); color:#fff; font-family:var(--font); }
+    main { max-width:780px; margin:auto; padding:24px; }
+    h1 { font-size:24px; font-weight:500; margin:0 0 24px; }
+    .camera-card { background:var(--bg2); border:1px solid #333; border-radius:8px; padding:24px; margin-bottom:20px; }
+    .setting { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:18px 0; border-bottom:1px solid #333; }
+    .setting:first-child { padding-top:0; }
+    label { font-size:18px; }
+    small { display:block; color:#aaa; font-size:12px; margin-top:6px; line-height:1.5; }
+    input[type=number] { background:#171717; border:1px solid #555; color:white; font:inherit; font-size:20px; width:110px; padding:12px; border-radius:4px; }
+    input[type=checkbox] { accent-color:var(--orange); width:56px; height:32px; cursor:pointer; }
+    button { background:var(--orange); color:#000; font:inherit; font-size:18px; padding:16px; width:100%; border:0; border-radius:4px; cursor:pointer; margin-top:20px; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    #message { min-height:24px; margin-top:12px; font-size:14px; }
+    #camera-detail,#camera-last-file { overflow-wrap:anywhere; color:#aaa; font-size:14px; line-height:1.5; }
+    @media(min-width:700px) { main { padding:40px; } h1 {font-size:32px;} label {font-size:22px;} small {font-size:15px;} }
+  </style>
+  <script defer src="/static/camera_status.js"></script>
+</head>
+<body>
+  <header class="header">
+    <div class="header-title">Treadmill</div>
+    <nav class="nav">
+      <a href="/">MANUAL</a><a href="/workout">WORKOUT</a><a href="/build">BUILD</a><a href="/camera" class="active">CAMERA</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Camera settings</h1>
+    <section class="camera-card">
+      <form id="settings">
+        <div class="setting">
+          <div><label for="enabled">Camera control</label><small>Automatically capture clips while running.</small></div>
+          <input type="checkbox" id="enabled" role="switch">
+        </div>
+        <div class="setting">
+          <div><label for="duration">Clip duration</label><small>Seconds of recording</small></div>
+          <input type="number" id="duration" value="10" min="1" max="120" step="1" required>
+        </div>
+        <div class="setting">
+          <div><label for="interval">Time between clips</label><small>Seconds from one clip start to the next</small></div>
+          <input type="number" id="interval" value="300" min="6" max="86400" step="1" required>
+        </div>
+        <button id="save" disabled>Save settings</button>
+        <div id="message" role="status"></div>
+      </form>
+    </section>
+    <section class="camera-card">
+      <span class="camera-status" data-camera-status role="status">CAM: ...</span>
+      <p id="camera-detail">Checking connection...</p>
+      <small>Last saved clip</small>
+      <p id="camera-last-file">—</p>
+    </section>
+  </main>
+  <script>
+    const form = document.getElementById('settings');
+    const enabled = document.getElementById('enabled'), duration = document.getElementById('duration'), interval = document.getElementById('interval');
+    const save = document.getElementById('save'), message = document.getElementById('message');
+    async function load() {
+      try {
+        const response = await fetch('/api/camera/settings', {cache:'no-store'});
+        if (!response.ok) throw new Error('Unable to load settings');
+        const data = await response.json();
+        enabled.checked = data.enabled; duration.value = data.clip_duration_s; interval.value = data.interval_s;
+        save.disabled = false;
+      } catch(e) { message.textContent = e.message; }
+    }
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (+interval.value < +duration.value+5) { message.textContent = 'Interval must exceed clip duration by at least 5 seconds.'; return; }
+      save.disabled = true;
+      try {
+        const response = await fetch('/api/camera/settings', {method:'PUT', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({enabled:enabled.checked, clip_duration_s:+duration.value, interval_s:+interval.value})});
+        const data = await response.json();
+        if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Unable to save settings');
+        message.textContent = 'Settings saved.';
+      } catch(e) { message.textContent = e.message; }
+      finally { save.disabled = false; }
+    });
+    load();
+  </script>
+</body>
+</html>

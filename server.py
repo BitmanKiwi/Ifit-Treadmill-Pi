@@ -19,6 +19,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from ifit.client import IFitBleClient
+from camera_controller import CameraController
+from camera_web import camera_router
 
 # ============================================================
 # CONFIG
@@ -199,6 +201,7 @@ class Treadmill:
         self.state          = BleState.DISCONNECTED
         self.lock           = asyncio.Lock()
         self.register       = WorkoutRegister()
+        self.last_live_status = None
         self._cached_status = self._make_status(False, 1, 0.0, 0.0, 0, 0)
 
     @property
@@ -245,6 +248,7 @@ class Treadmill:
         if self.state == BleState.DISCONNECTED:
             return
         self.state = BleState.DISCONNECTED
+        self.last_live_status = None
         self.register.on_ble_disconnect()
         try:
             if self.client:
@@ -313,6 +317,7 @@ class Treadmill:
                 distance  = values.get('CurrentDistance', 0)
                 time_     = values.get('CurrentTime', 0)
                 distance, time_ = self.register.on_mode(mode, distance, time_)
+                self.last_live_status = time.monotonic()
                 self._cached_status = self._make_status(
                     True,
                     mode,
@@ -380,6 +385,17 @@ _ant_bridge_ok = False   # for on-screen diagnostics — lets the touchscreen
                           # calls _make_status() immediately, which reads these)
 
 treadmill = Treadmill()
+
+def camera_session():
+    # Only confirmed console state, never a browser timer or requested speed.
+    fresh = (treadmill.last_live_status is not None and
+             time.monotonic() - treadmill.last_live_status < 10)
+    connected = treadmill.is_connected
+    register = treadmill.register
+    active = connected and fresh and register.active and not register._explicit_stop
+    return connected, active, active and not register.paused and register._last_mode == MODE_RUNNING
+
+camera = CameraController(Path(__file__).with_name('camera_settings.json'), camera_session)
 clients: set[WebSocket] = set()
 poll_task = None
 
@@ -446,8 +462,12 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f'ANT+ bridge failed to start (continuing without it): {e}')
 
-    yield
-    await treadmill.disconnect()
+    camera.start_worker()
+    try:
+        yield
+    finally:
+        await treadmill.disconnect()
+        await camera.close()
 
 
 # ============================================================
@@ -456,6 +476,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 STATIC_DIR.mkdir(exist_ok=True)
 app.mount('/static', StaticFiles(directory=STATIC_DIR), name='static')
+app.include_router(camera_router(camera, STATIC_DIR))
 
 
 # ============================================================
